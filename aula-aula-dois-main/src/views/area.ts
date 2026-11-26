@@ -70,10 +70,16 @@ export function paginaMeusPets(): string {
                     <input id="pet-nome" name="nome" class="form-control" maxlength="60" required />
                   </div>
                   <div>
-                    <label class="form-label small text-muted mb-1" for="pet-raca">Raça</label>
-                    <select id="pet-raca" name="raca" class="form-select" required>
-                      <option value="">Carregando raças...</option>
-                    </select>
+                    <label class="form-label small text-muted mb-1" for="pet-raca-busca">Raça</label>
+                    <div class="position-relative">
+                      <input id="pet-raca-busca" class="form-control" autocomplete="off" placeholder="Carregando raças..." disabled
+                        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pet-raca-sugestoes" />
+                      <input type="hidden" name="raca" />
+                      <ul id="pet-raca-sugestoes" class="list-group position-absolute w-100 shadow d-none" role="listbox"
+                        style="z-index: 1060; max-height: 280px; overflow-y: auto;"></ul>
+                      <div class="invalid-feedback">Escolha uma raça da lista de sugestões.</div>
+                    </div>
+                    <div class="form-text">Digite em português ou inglês: "golden", "buldogue", "salsicha", "vira-lata"...</div>
                   </div>
                   <div class="row g-2">
                     <div class="col-4">
@@ -204,18 +210,119 @@ export function paginaMeusPets(): string {
         if (raca && buscarFoto) carregarFotoRaca(raca.chave);
       }
 
-      async function carregarRacas() {
-        racas = await HotelPet.api('/breeds');
-        const comFicha = racas.filter((r) => r.temFicha && r.chave !== 'mix');
-        const semFicha = racas.filter((r) => !r.temFicha);
-        const opcao = (r) => '<option value="' + HotelPet.esc(r.chave) + '">' + HotelPet.esc(r.nome) + '</option>';
+      // ---- Busca de raça: o tutor digita e escolhe uma sugestão; a chave da Dog CEO vai no campo oculto
+      const campoBusca = document.getElementById('pet-raca-busca');
+      const listaSugestoes = document.getElementById('pet-raca-sugestoes');
+      let sugestoes = [];
+      let destaque = -1;
 
-        form.raca.innerHTML =
-          '<option value="">Selecione a raça</option>' +
-          racas.filter((r) => r.chave === 'mix').map(opcao).join('') +
-          '<optgroup label="Raças populares (com ficha completa)">' + comFicha.map(opcao).join('') + '</optgroup>' +
-          '<optgroup label="Outras raças (Dog CEO)">' + semFicha.map(opcao).join('') + '</optgroup>';
+      // Sem acentos, minúsculo e sem hífen: "Buldogue Francês" e "buldogue frances" batem
+      function normalizar(texto) {
+        return String(texto || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[-/()]/g, ' ');
       }
+
+      function textoBusca(raca) {
+        const extra = raca.chave === 'mix' ? ' vira lata viralata srd mestico' : '';
+        return normalizar(raca.nome + ' ' + raca.chave + extra);
+      }
+
+      async function carregarRacas() {
+        racas = (await HotelPet.api('/breeds')).map((r) => ({ ...r, busca: textoBusca(r) }));
+        campoBusca.disabled = false;
+        campoBusca.placeholder = 'Digite para buscar a raça';
+      }
+
+      function filtrarRacas(consulta) {
+        const termos = normalizar(consulta).split(/\\s+/).filter(Boolean);
+        if (termos.length === 0) {
+          return racas.filter((r) => r.temFicha).slice(0, 12);
+        }
+        const inicio = termos.join(' ');
+        return racas
+          .filter((r) => termos.every((t) => r.busca.includes(t)))
+          .sort((a, b) =>
+            Number(normalizar(b.nome).startsWith(inicio)) - Number(normalizar(a.nome).startsWith(inicio)) ||
+            Number(b.temFicha) - Number(a.temFicha) ||
+            a.nome.localeCompare(b.nome, 'pt-BR')
+          )
+          .slice(0, 12);
+      }
+
+      function mostrarSugestoes() {
+        sugestoes = filtrarRacas(campoBusca.value);
+        destaque = sugestoes.length ? 0 : -1;
+        listaSugestoes.innerHTML = sugestoes.length
+          ? sugestoes.map((r, i) =>
+              '<li class="list-group-item list-group-item-action d-flex justify-content-between align-items-center' + (i === destaque ? ' active' : '') + '"' +
+                ' role="option" data-indice="' + i + '" style="cursor: pointer">' +
+                '<span>' + HotelPet.esc(r.nome) + '</span>' +
+                (r.temFicha ? '<span class="badge text-bg-light">ficha completa</span>' : '') +
+              '</li>'
+            ).join('')
+          : '<li class="list-group-item text-muted small">Nenhuma raça encontrada. Se não souber, use "Sem raça definida".</li>';
+        listaSugestoes.classList.remove('d-none');
+        campoBusca.setAttribute('aria-expanded', 'true');
+      }
+
+      function esconderSugestoes() {
+        listaSugestoes.classList.add('d-none');
+        campoBusca.setAttribute('aria-expanded', 'false');
+      }
+
+      function destacar(indice) {
+        if (!sugestoes.length) return;
+        destaque = (indice + sugestoes.length) % sugestoes.length;
+        listaSugestoes.querySelectorAll('[data-indice]').forEach((li) => {
+          li.classList.toggle('active', Number(li.dataset.indice) === destaque);
+        });
+        const ativo = listaSugestoes.querySelector('.active');
+        if (ativo) ativo.scrollIntoView({ block: 'nearest' });
+      }
+
+      function definirRaca(raca, buscarFoto = true) {
+        form.raca.value = raca ? raca.chave : '';
+        campoBusca.value = raca ? raca.nome : '';
+        campoBusca.classList.remove('is-invalid');
+        esconderSugestoes();
+        aoTrocarRaca(buscarFoto);
+      }
+
+      campoBusca.addEventListener('focus', mostrarSugestoes);
+      campoBusca.addEventListener('input', () => {
+        // Digitar de novo desfaz a escolha até o tutor escolher outra sugestão
+        if (form.raca.value) {
+          form.raca.value = '';
+          aoTrocarRaca(false);
+        }
+        mostrarSugestoes();
+      });
+      campoBusca.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); if (listaSugestoes.classList.contains('d-none')) mostrarSugestoes(); else destacar(destaque + 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); destacar(destaque - 1); }
+        else if (e.key === 'Enter' && !listaSugestoes.classList.contains('d-none')) {
+          e.preventDefault();
+          if (sugestoes[destaque]) definirRaca(sugestoes[destaque]);
+        }
+        else if (e.key === 'Escape') esconderSugestoes();
+      });
+      campoBusca.addEventListener('blur', () => {
+        esconderSugestoes();
+        if (form.raca.value || !campoBusca.value.trim()) return;
+        // Se o texto digitado bate exatamente com uma raça (ou só sobrou uma opção), aceita
+        const digitado = normalizar(campoBusca.value).trim();
+        const exata = racas.find((r) => normalizar(r.nome).trim() === digitado);
+        const restantes = filtrarRacas(campoBusca.value);
+        const escolhida = exata || (restantes.length === 1 ? restantes[0] : null);
+        if (escolhida) definirRaca(escolhida);
+        else campoBusca.classList.add('is-invalid');
+      });
+      // mousedown (e não click) para escolher antes do blur esconder a lista
+      listaSugestoes.addEventListener('mousedown', (e) => {
+        const item = e.target.closest('[data-indice]');
+        if (!item) return;
+        e.preventDefault();
+        definirRaca(sugestoes[Number(item.dataset.indice)]);
+      });
 
       function abrirFormPet(id) {
         const pet = pets.find((p) => p.id === id);
@@ -226,9 +333,15 @@ export function paginaMeusPets(): string {
         document.getElementById('pet-foto').removeAttribute('src');
         fotoAtual = null;
 
+        form.raca.value = '';
+        campoBusca.value = '';
+        campoBusca.classList.remove('is-invalid');
+
         if (pet) {
           form.nome.value = pet.nome;
+          const racaDoPet = buscarRaca(pet.raca);
           form.raca.value = pet.raca;
+          campoBusca.value = racaDoPet ? racaDoPet.nome : pet.racaNome;
           form.sexo.value = pet.sexo;
           form.idade.value = pet.idade;
           form.peso.value = pet.peso;
@@ -315,7 +428,6 @@ export function paginaMeusPets(): string {
         }
       }
 
-      form.raca.addEventListener('change', () => aoTrocarRaca());
       form.peso.addEventListener('input', validarPeso);
       document.getElementById('btn-outra-foto').addEventListener('click', () => carregarFotoRaca(form.raca.value));
 
@@ -324,8 +436,17 @@ export function paginaMeusPets(): string {
         const erro = document.getElementById('erro-pet');
         erro.classList.add('d-none');
 
+        // Campo oculto não entra no checkValidity, por isso a raça é conferida à parte
+        if (!form.raca.value) {
+          campoBusca.classList.add('is-invalid');
+          erro.textContent = 'Escolha a raça na lista de sugestões.';
+          erro.classList.remove('d-none');
+          campoBusca.focus();
+          return;
+        }
+
         if (!form.checkValidity()) {
-          erro.textContent = 'Preencha nome, raça, idade e peso.';
+          erro.textContent = 'Preencha nome, idade e peso.';
           erro.classList.remove('d-none');
           return;
         }
