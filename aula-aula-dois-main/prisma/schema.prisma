@@ -7,33 +7,100 @@ datasource db {
   provider = "postgresql"
 }
 
+enum Papel {
+  CLIENTE
+  DONO_HOTEL
+  ADMIN
+}
+
 model User {
   id           Int        @id @default(autoincrement())
   nome         String     @db.VarChar(67)
   sobrenome    String     @db.VarChar(67)
   email        String     @unique @db.VarChar(255)
   senha        String     @db.VarChar(67)
+  papel        Papel      @default(CLIENTE)
+  cep          String?    @db.VarChar(9)
+  logradouro   String?    @db.VarChar(200)
+  numero       String?    @db.VarChar(20)
+  complemento  String?    @db.VarChar(100)
+  bairro       String?    @db.VarChar(100)
+  cidade       String?    @db.VarChar(100)
+  uf           String?    @db.Char(2)
   criadoEm     DateTime   @default(now())
   atualizadoEm DateTime   @updatedAt
   carrinho     CartItem[]
   pedidos      Order[]
+  pets         Pet[]
+  hoteis       Hotel[]
 
   @@map("users")
 }
 
+model Pet {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  nome         String   @db.VarChar(60)
+  raca         String   @db.VarChar(60)
+  racaNome     String   @db.VarChar(80)
+  sexo         String   @db.VarChar(5)
+  idade        Int
+  peso         Decimal  @db.Decimal(5, 2)
+  castrado     Boolean  @default(false)
+  vacinado     Boolean  @default(false)
+  observacoes  String?  @db.Text
+  fotoUrl      String?  @db.VarChar(500)
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("pets")
+}
+
 model Hotel {
-  id           Int        @id @default(autoincrement())
-  nome         String     @db.VarChar(120)
-  endereco     String     @db.VarChar(200)
-  descricao    String     @db.Text
+  id           Int         @id @default(autoincrement())
+  nome         String      @db.VarChar(120)
+  endereco     String      @db.VarChar(200)
+  descricao    String      @db.Text
   estrelas     Int
-  preco        Decimal    @db.Decimal(10, 2)
-  fotoUrl      String?    @db.VarChar(500)
-  criadoEm     DateTime   @default(now())
-  atualizadoEm DateTime   @updatedAt
+  preco        Decimal     @db.Decimal(10, 2)
+  fotoUrl      String?     @db.VarChar(500)
+  donoId       Int?
+  ativo        Boolean     @default(true)
+  telefone     String?     @db.VarChar(20)
+  servicos     String[]    @default([])
+  cep          String?     @db.VarChar(9)
+  logradouro   String?     @db.VarChar(200)
+  numero       String?     @db.VarChar(20)
+  complemento  String?     @db.VarChar(100)
+  bairro       String?     @db.VarChar(100)
+  cidade       String?     @db.VarChar(100)
+  uf           String?     @db.Char(2)
+  latitude     Float?
+  longitude    Float?
+  criadoEm     DateTime    @default(now())
+  atualizadoEm DateTime    @updatedAt
+  dono         User?       @relation(fields: [donoId], references: [id], onDelete: SetNull)
   carrinho     CartItem[]
+  fotos        HotelFoto[]
 
   @@map("hotels")
+}
+
+// Fotos enviadas ficam no próprio banco (dados), porque o disco da Vercel não é persistente;
+// fotos externas guardam só a url
+model HotelFoto {
+  id       Int      @id @default(autoincrement())
+  hotelId  Int
+  url      String?  @db.VarChar(500)
+  dados    Bytes?
+  mimeType String?  @db.VarChar(50)
+  ordem    Int      @default(0)
+  criadoEm DateTime @default(now())
+  hotel    Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@index([hotelId])
+  @@map("hotel_fotos")
 }
 
 model CartItem {

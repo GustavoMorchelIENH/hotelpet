@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { urlDaFoto } from './hotels/hotels.service';
 import { PrismaService } from './prisma/prisma.service';
 import { escapeHtml, layout } from './views/layout';
 import {
@@ -22,6 +23,61 @@ function estrelas(quantidade: number): string {
 function formatarPreco(preco: number): string {
   return `R$ ${preco.toFixed(2).replace('.', ',')}`;
 }
+
+function resumir(texto: string, limite: number): string {
+  return texto.length > limite ? `${texto.slice(0, limite).trimEnd()}…` : texto;
+}
+
+// JSON seguro para embutir dentro de <script> (evita fechar a tag com "</script>")
+function jsonSeguro(valor: unknown): string {
+  return JSON.stringify(valor).replace(/</g, '\\u003c');
+}
+
+function montarEndereco(hotel: {
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  cep: string | null;
+  endereco: string;
+}): string {
+  const rua = [hotel.logradouro, hotel.numero].filter(Boolean).join(', ');
+  const cidade = [hotel.cidade, hotel.uf].filter(Boolean).join(' - ');
+  const partes = [rua, hotel.complemento, hotel.bairro, cidade].filter(Boolean);
+  if (partes.length === 0) return hotel.endereco;
+  return partes.join(', ') + (hotel.cep ? ` · CEP ${hotel.cep}` : '');
+}
+
+// Foto principal grande + miniaturas clicáveis
+function galeria(fotos: string[], nome: string): string {
+  const miniaturas =
+    fotos.length > 1
+      ? `<div class="d-flex flex-wrap gap-2 mt-2">
+          ${fotos
+            .map(
+              (url, i) =>
+                `<img src="${escapeHtml(url)}" class="galeria-thumb rounded-3${i === 0 ? ' ativa' : ''}" data-galeria="${escapeHtml(url)}" alt="Foto ${i + 1} de ${escapeHtml(nome)}" />`,
+            )
+            .join('')}
+        </div>`
+      : '';
+
+  return `
+    <img id="galeria-principal" src="${escapeHtml(fotos[0])}" class="w-100 rounded-4 shadow-sm" alt="${escapeHtml(nome)}" style="height: 420px; object-fit: cover;" />
+    ${miniaturas}
+  `;
+}
+
+const scriptGaleria = `
+        document.querySelectorAll('[data-galeria]').forEach((thumb) => {
+          thumb.addEventListener('click', () => {
+            document.getElementById('galeria-principal').src = thumb.dataset.galeria;
+            document.querySelectorAll('[data-galeria]').forEach((t) => t.classList.toggle('ativa', t === thumb));
+          });
+        });
+`;
 
 // Calendários de entrada/saída e botão Alugar, usados no card e na página do hotel
 function camposReserva(hotelId: number, preco: number): string {
@@ -107,8 +163,20 @@ export class AppService {
 
   async getHello(): Promise<string> {
     const hotels = await this.prisma.hotel.findMany({
+      where: { ativo: true },
       orderBy: { id: 'asc' },
     });
+
+    const pontosMapa = hotels
+      .filter((h) => h.latitude !== null && h.longitude !== null)
+      .map((h) => ({
+        id: h.id,
+        nome: h.nome,
+        endereco: h.endereco,
+        preco: Number(h.preco),
+        lat: h.latitude,
+        lng: h.longitude,
+      }));
 
     const cards = hotels
       .map((hotel) => {
@@ -126,7 +194,7 @@ export class AppService {
                   <span class="text-warning">${estrelas(hotel.estrelas)}</span>
                 </div>
                 <p class="text-muted small mb-2">${escapeHtml(hotel.endereco)}</p>
-                <p class="card-text text-secondary">${escapeHtml(hotel.descricao)}</p>
+                <p class="card-text text-secondary">${escapeHtml(resumir(hotel.descricao, 140))}</p>
                 <a href="/hotel/${hotel.id}" class="small mb-3">Ver detalhes</a>
                 <div class="mt-auto">
                   ${camposReserva(hotel.id, Number(hotel.preco))}
@@ -168,31 +236,75 @@ export class AppService {
         </div>
 
         <div class="row g-4">
-          ${cards}
+          ${cards || '<p class="text-secondary">Nenhum hotel disponível no momento.</p>'}
         </div>
+
+        ${
+          pontosMapa.length
+            ? `<div class="mt-5 mb-3"><h2 class="fw-bold">Hotéis no mapa</h2></div>
+               <div id="mapa-hoteis" class="mapa shadow-sm" style="height: 420px"></div>`
+            : ''
+        }
       `,
-      script: scriptReserva,
+      mapa: pontosMapa.length > 0,
+      script: `
+        ${scriptReserva}
+        const pontos = ${jsonSeguro(pontosMapa)};
+        if (pontos.length && window.L) {
+          const mapa = L.map('mapa-hoteis');
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap',
+          }).addTo(mapa);
+          const limites = [];
+          pontos.forEach((p) => {
+            const popup = document.createElement('div');
+            popup.innerHTML = '<strong></strong><br /><span class="small"></span><br /><a>Ver detalhes</a>';
+            popup.querySelector('strong').textContent = p.nome;
+            popup.querySelector('span').textContent = p.endereco + ' · ' + HotelPet.dinheiro(p.preco) + '/diária';
+            popup.querySelector('a').href = '/hotel/' + p.id;
+            L.marker([p.lat, p.lng]).addTo(mapa).bindPopup(popup);
+            limites.push([p.lat, p.lng]);
+          });
+          mapa.fitBounds(limites, { padding: [40, 40], maxZoom: 13 });
+        }
+      `,
     });
   }
 
   async getHotel(id: number): Promise<string> {
-    const hotel = await this.prisma.hotel.findUnique({ where: { id } });
+    const hotel = await this.prisma.hotel.findUnique({
+      where: { id },
+      include: {
+        fotos: {
+          select: { id: true, url: true, ordem: true },
+          orderBy: [{ ordem: 'asc' }, { id: 'asc' }],
+        },
+      },
+    });
 
-    if (!hotel) {
+    if (!hotel || !hotel.ativo) {
       throw new NotFoundException(`Nenhum hotel encontrado com o id ${id}`);
     }
 
     const preco = Number(hotel.preco);
+    const fotos = hotel.fotos.length
+      ? hotel.fotos.map((foto) => urlDaFoto(foto))
+      : [fotoDoHotel(hotel.fotoUrl)];
+    const enderecoCompleto = montarEndereco(hotel);
+    const temMapa = hotel.latitude !== null && hotel.longitude !== null;
+
     const especificacoes = [
       ['Classificação', `${hotel.estrelas} de 5 estrelas`],
-      ['Localização', hotel.endereco],
+      ['Endereço', enderecoCompleto],
+      ...(hotel.telefone ? [['Telefone', hotel.telefone]] : []),
       ['Valor da diária', formatarPreco(preco)],
     ]
       .map(
         ([nome, valor]) => `
-          <li class="list-group-item d-flex justify-content-between px-0">
-            <span class="text-muted">${nome}</span>
-            <span>${escapeHtml(valor)}</span>
+          <li class="list-group-item d-flex justify-content-between gap-3 px-0">
+            <span class="text-muted text-nowrap">${nome}</span>
+            <span class="text-end">${escapeHtml(valor)}</span>
           </li>
         `,
       )
@@ -204,17 +316,37 @@ export class AppService {
         <nav class="mb-3 small"><a href="/">← Voltar para os hotéis</a></nav>
         <div class="row g-4">
           <div class="col-lg-7">
-            <img src="${escapeHtml(fotoDoHotel(hotel.fotoUrl))}" class="w-100 rounded-4 shadow-sm" alt="${escapeHtml(hotel.nome)}" style="height: 420px; object-fit: cover;" />
+            ${galeria(fotos, hotel.nome)}
+
+            <h5 class="fw-bold mt-4">Sobre o local</h5>
+            <p class="text-secondary texto-livre">${escapeHtml(hotel.descricao)}</p>
+
+            ${
+              hotel.servicos.length
+                ? `<h5 class="fw-bold mt-4">Serviços e comodidades</h5>
+                   <div class="d-flex flex-wrap gap-2">
+                     ${hotel.servicos.map((s) => `<span class="badge rounded-pill text-bg-light border fs-6 fw-normal"><i class="bi bi-check2 text-success"></i> ${escapeHtml(s)}</span>`).join('')}
+                   </div>`
+                : ''
+            }
+
+            <h5 class="fw-bold mt-4">Localização</h5>
+            <p class="text-secondary mb-2"><i class="bi bi-geo-alt"></i> ${escapeHtml(enderecoCompleto)}</p>
+            ${
+              temMapa
+                ? `<div id="mapa-hotel" class="mapa shadow-sm"></div>
+                   <a class="small" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${hotel.latitude}&mlon=${hotel.longitude}#map=17/${hotel.latitude}/${hotel.longitude}">Abrir mapa ampliado</a>`
+                : '<p class="small text-muted">Localização no mapa ainda não informada.</p>'
+            }
           </div>
           <div class="col-lg-5">
             <h2 class="fw-bold mb-1">${escapeHtml(hotel.nome)}</h2>
             <div class="text-warning mb-3">${estrelas(hotel.estrelas)}</div>
-            <p class="text-secondary">${escapeHtml(hotel.descricao)}</p>
 
             <h6 class="fw-bold mt-4">Especificações</h6>
             <ul class="list-group list-group-flush mb-4">${especificacoes}</ul>
 
-            <div class="card border-0 shadow-sm rounded-4">
+            <div class="card border-0 shadow-sm rounded-4 position-sticky" style="top: 80px">
               <div class="card-body">
                 ${camposReserva(hotel.id, preco)}
               </div>
@@ -222,7 +354,21 @@ export class AppService {
           </div>
         </div>
       `,
-      script: scriptReserva,
+      mapa: temMapa,
+      script: `
+        ${scriptReserva}
+        ${scriptGaleria}
+        ${
+          temMapa
+            ? `const mapa = L.map('mapa-hotel').setView([${hotel.latitude}, ${hotel.longitude}], 15);
+               L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                 maxZoom: 19,
+                 attribution: '&copy; OpenStreetMap',
+               }).addTo(mapa);
+               L.marker([${hotel.latitude}, ${hotel.longitude}]).addTo(mapa).bindPopup(${jsonSeguro(hotel.nome)}).openPopup();`
+            : ''
+        }
+      `,
     });
   }
 

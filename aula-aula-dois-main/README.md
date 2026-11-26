@@ -91,6 +91,37 @@ $ npm run prisma:deploy
 $ npm run prisma:studio
 ```
 
+## Funcionalidades do HotelPet
+
+### Perfis de acesso
+
+| Perfil | Como obter | Acesso |
+| --- | --- | --- |
+| **Tutor** (`CLIENTE`) | Cadastro com "Sou tutor de pet" | Loja, carrinho, pedidos e **Meus pets** (`/meus-pets`) |
+| **Dono de hotel** (`DONO_HOTEL`) | Cadastro com "Sou dono de hotel" | Tudo do tutor + **Meus hotéis** (`/painel`): cadastra e edita os próprios hotéis, fotos, descrição, mapa e vê as reservas recebidas |
+| **ADM** (`ADMIN`) | Email listado em `ADMIN_EMAIL`, ou promovido por outro ADM | Tudo + **Painel ADM** (`/admin`): resumo, troca de perfil dos usuários, todos os hotéis (editar, ocultar, excluir, trocar dono) e todos os pedidos |
+
+O login devolve um token assinado (HMAC) que o front envia em `Authorization: Bearer`. As rotas de pets, hotéis e ADM conferem o perfil no servidor a cada requisição, então uma troca de perfil feita pelo ADM vale na hora.
+
+### APIs externas (todas gratuitas e sem chave)
+
+- **[Dog CEO](https://dog.ceo/dog-api/)**: lista de raças (usada para validar a raça no cadastro do cachorro) e fotos de cada raça. Como a Dog CEO só traz nome e foto, `src/breeds/fichas.ts` tem as características (porte, peso, temperamento, energia, expectativa de vida e cuidados) das raças mais comuns. *A TheDogAPI exige chave de API, por isso não foi usada.*
+- **[ViaCEP](https://viacep.com.br)**: preenche rua, bairro, cidade e UF a partir do CEP no cadastro de usuário e de hotel.
+- **[Nominatim / OpenStreetMap](https://nominatim.org)**: converte o endereço do hotel em latitude/longitude. O dono também pode arrastar o marcador no mapa.
+- **[Leaflet](https://leafletjs.com) + OpenStreetMap**: mapas na página do hotel, na home e no formulário de cadastro.
+
+### Fotos dos hotéis
+
+As fotos enviadas pelo dono são reduzidas no navegador (até 1600px, JPEG) e guardadas no Postgres (tabela `hotel_fotos`), porque o disco da Vercel não é persistente. Elas são servidas em `/fotos/:id`. Também é possível adicionar uma foto por link (https). A primeira foto é a capa.
+
+### Variáveis de ambiente
+
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `DATABASE_URL` / `DATABASE_URL_UNPOOLED` | Sim | Conexões do Neon (veja acima) |
+| `AUTH_SECRET` | **Sim em produção** | Segredo usado para assinar os tokens de login. Gere com `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `ADMIN_EMAIL` | Não | Email(s) separados por vírgula que viram ADM ao se cadastrar ou entrar |
+
 ## Deploy na Vercel
 
 A Vercel tem suporte zero-config a NestJS: ela detecta o `src/main.ts` como entrypoint e transforma a aplicação em uma Vercel Function com Fluid compute. Não é necessário `vercel.json` nem um handler em `api/`.

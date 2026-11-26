@@ -48,3 +48,52 @@ content-type: application/json
 GET {{host}}/orders/1
 ###
 GET {{host}}/orders/1/1
+
+### ---------- Raças (Dog CEO)
+GET {{host}}/breeds
+###
+GET {{host}}/breeds/ficha?raca=bulldog/french
+###
+GET {{host}}/breeds/imagem?raca=retriever/golden
+
+### ---------- Rotas autenticadas: copie o "token" devolvido pelo login
+@token = cole-o-token-aqui
+
+### Pets do usuário logado
+GET {{host}}/pets
+Authorization: Bearer {{token}}
+###
+POST {{host}}/pets
+content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "nome": "Thor", "raca": "bulldog/french", "sexo": "macho", "idade": 3, "peso": 12.5, "vacinado": true }
+
+### Hotéis (dono de hotel ou ADM)
+GET {{host}}/hotels/gerenciar
+Authorization: Bearer {{token}}
+###
+POST {{host}}/hotels
+content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "nome": "Hotel Exemplo", "descricao": "Espaço amplo com gramado e monitoramento.", "estrelas": 4, "preco": 199.9, "servicos": ["Área de lazer"], "cep": "01310-100", "logradouro": "Avenida Paulista", "numero": "1000", "bairro": "Bela Vista", "cidade": "São Paulo", "uf": "SP" }
+###
+POST {{host}}/hotels/1/fotos
+content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "url": "https://images.unsplash.com/photo-1517849845537-4d257902454a" }
+###
+GET {{host}}/hotels/reservas
+Authorization: Bearer {{token}}
+
+### ADM
+GET {{host}}/admin/resumo
+Authorization: Bearer {{token}}
+###
+PATCH {{host}}/admin/usuarios/2/papel
+content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "papel": "DONO_HOTEL" }

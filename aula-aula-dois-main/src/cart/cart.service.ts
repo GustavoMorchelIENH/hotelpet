@@ -38,7 +38,7 @@ export class CartService {
     const hotel = await this.prisma.hotel.findUnique({
       where: { id: addCartItemDto.hotelId },
     });
-    if (!hotel) {
+    if (!hotel || !hotel.ativo) {
       throw new NotFoundException(
         `Nenhum hotel encontrado com o id ${addCartItemDto.hotelId}`,
       );
