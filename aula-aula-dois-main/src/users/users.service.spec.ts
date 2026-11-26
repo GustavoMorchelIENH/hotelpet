@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
-import { compare } from 'bcryptjs';
+import { compare, hash } from 'bcryptjs';
 import { UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from './users.service';
@@ -73,8 +73,26 @@ describe('UsersService', () => {
     expect(result).not.toHaveProperty('senha');
   });
 
-  it('upgrades a valid legacy plaintext password after login', async () => {
-    let updatedPasswordHash = '';
+  it('logs in with a bcrypt password and returns a JWT', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 1,
+      nome: 'Ana',
+      sobrenome: 'Silva',
+      email: 'ana@example.com',
+      senha: await hash('senha-segura', 4),
+      papel: 'CLIENTE',
+    });
+
+    const result = await service.login({
+      email: 'ana@example.com',
+      senha: 'senha-segura',
+    });
+
+    expect(result.accessToken).toBe('test-access-token');
+    expect(result).not.toHaveProperty('senha');
+  });
+
+  it('no longer accepts a password stored in plain text', async () => {
     prismaMock.user.findUnique.mockResolvedValue({
       id: 1,
       nome: 'Ana',
@@ -82,27 +100,11 @@ describe('UsersService', () => {
       email: 'ana@example.com',
       senha: 'senha-antiga',
     });
-    prismaMock.user.update.mockImplementation(
-      ({ data }: { data: { senha: string } }) => {
-        updatedPasswordHash = data.senha;
-        return Promise.resolve({
-          id: 1,
-          nome: 'Ana',
-          sobrenome: 'Silva',
-          email: 'ana@example.com',
-          ...data,
-        });
-      },
-    );
 
-    const result = await service.login({
-      email: 'ana@example.com',
-      senha: 'senha-antiga',
-    });
-
-    expect(await compare('senha-antiga', updatedPasswordHash)).toBe(true);
-    expect(result.accessToken).toBe('test-access-token');
-    expect(result).not.toHaveProperty('senha');
+    await expect(
+      service.login({ email: 'ana@example.com', senha: 'senha-antiga' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(jwtServiceMock.signAsync).not.toHaveBeenCalled();
   });
 
   it('rejects an incorrect password without issuing a token', async () => {

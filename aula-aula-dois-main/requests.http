@@ -1,67 +1,117 @@
 @host = http://127.0.0.1:3333
 
+# Como usar:
+# 1. Rode "Cadastro" ou "Login" abaixo.
+# 2. Copie o campo "accessToken" da resposta para a variável @token (vale 1h).
+# 3. Copie o campo "id" para @userId. Carrinho e pedidos só aceitam o id do próprio usuário do token.
+@token = cole-o-accessToken-aqui
+@userId = 1
+
+### Página inicial
 GET {{host}}
-###
-GET {{host}}/users
-###
+
+### ---------------------------------------------------------------- Usuários
+
+### Cadastro (tipoConta: CLIENTE ou DONO_HOTEL; o endereço é opcional. O exemplo cria um dono de hotel para testar as rotas de hotéis)
 POST {{host}}/users
 content-type: application/json
 
-{ "nome": "Elon", "sobrenome": "Musk", "email": "ellinho67@hotmail.com", "senha": "ilovejiminbts666" }
-###
-GET {{host}}/users/1
-###
-PATCH {{host}}/users/1
-content-type: application/json
+{
+  "nome": "Ana",
+  "sobrenome": "Silva",
+  "email": "dono@example.com",
+  "senha": "senha-segura",
+  "tipoConta": "DONO_HOTEL",
+  "cep": "01310-100",
+  "logradouro": "Avenida Paulista",
+  "numero": "1000",
+  "bairro": "Bela Vista",
+  "cidade": "São Paulo",
+  "uf": "SP"
+}
 
-{ "sobrenome": "Reeve Musk" }
-###
-DELETE {{host}}/users/1
-
-###
-GET {{host}}/cart/1
-###
-POST {{host}}/cart/1
-content-type: application/json
-
-{ "hotelId": 1, "diarias": 2 }
-###
-PATCH {{host}}/cart/1/1
-content-type: application/json
-
-{ "diarias": 3 }
-###
-DELETE {{host}}/cart/1/1
-###
-DELETE {{host}}/cart/1
-###
+### Login (devolve accessToken)
 POST {{host}}/users/login
 content-type: application/json
 
-{ "email": "ellinho67@hotmail.com", "senha": "ilovejiminbts666" }
-###
-POST {{host}}/orders/1
+{ "email": "dono@example.com", "senha": "senha-segura" }
+
+### Meus dados (usuário do token)
+GET {{host}}/users/me
+Authorization: Bearer {{token}}
+
+### Atualizar meus dados
+PATCH {{host}}/users/me
 content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "sobrenome": "Souza", "numero": "1200" }
+
+### Buscar usuário por id (só o próprio)
+GET {{host}}/users/{{userId}}
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------- Carrinho (só o próprio usuário)
+
+GET {{host}}/cart/{{userId}}
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/cart/{{userId}}
+content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "hotelId": 1, "diarias": 2, "dataEntrada": "2026-12-20" }
+
+### Troque o 1 pelo "id" do item que aparece no GET do carrinho
+PATCH {{host}}/cart/{{userId}}/1
+content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "diarias": 3 }
+
+### ---------------------------------------------------------------- Pedidos (só o próprio usuário)
+
+### Fechar pedido com o que está no carrinho (pix ou cartao)
+POST {{host}}/orders/{{userId}}
+content-type: application/json
+Authorization: Bearer {{token}}
 
 { "formaPagamento": "cartao", "parcelas": 3 }
-###
-GET {{host}}/orders/1
-###
-GET {{host}}/orders/1/1
 
-### ---------- Raças (Dog CEO)
+###
+GET {{host}}/orders/{{userId}}
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/orders/{{userId}}/1
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------- Remover itens do carrinho
+
+### Remover um item
+DELETE {{host}}/cart/{{userId}}/1
+Authorization: Bearer {{token}}
+
+### Esvaziar carrinho
+DELETE {{host}}/cart/{{userId}}
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------- Raças (Dog CEO, público)
+
 GET {{host}}/breeds
+
 ###
 GET {{host}}/breeds/ficha?raca=bulldog/french
+
 ###
 GET {{host}}/breeds/imagem?raca=retriever/golden
 
-### ---------- Rotas autenticadas: copie o "token" devolvido pelo login
-@token = cole-o-token-aqui
+### ---------------------------------------------------------------- Pets (usuário do token)
 
-### Pets do usuário logado
 GET {{host}}/pets
 Authorization: Bearer {{token}}
+
 ###
 POST {{host}}/pets
 content-type: application/json
@@ -69,31 +119,109 @@ Authorization: Bearer {{token}}
 
 { "nome": "Thor", "raca": "bulldog/french", "sexo": "macho", "idade": 3, "peso": 12.5, "vacinado": true }
 
-### Hotéis (dono de hotel ou ADM)
+###
+PATCH {{host}}/pets/1
+content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "peso": 13 }
+
+###
+DELETE {{host}}/pets/1
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------- Hotéis (dono de hotel ou ADM)
+# Com uma conta de tutor (CLIENTE) estas rotas respondem 403. Cadastre com "tipoConta": "DONO_HOTEL".
+# Nos exemplos com /hotels/1, troque o 1 pelo "id" devolvido no POST /hotels (um dono só mexe nos próprios hotéis).
+
+### Dono vê os próprios hotéis; ADM vê todos
 GET {{host}}/hotels/gerenciar
 Authorization: Bearer {{token}}
+
 ###
+GET {{host}}/hotels/gerenciar/1
+Authorization: Bearer {{token}}
+
+### Sem latitude/longitude, o endereço é localizado automaticamente (Nominatim)
 POST {{host}}/hotels
 content-type: application/json
 Authorization: Bearer {{token}}
 
-{ "nome": "Hotel Exemplo", "descricao": "Espaço amplo com gramado e monitoramento.", "estrelas": 4, "preco": 199.9, "servicos": ["Área de lazer"], "cep": "01310-100", "logradouro": "Avenida Paulista", "numero": "1000", "bairro": "Bela Vista", "cidade": "São Paulo", "uf": "SP" }
+{
+  "nome": "Hotel Exemplo",
+  "descricao": "Espaço amplo com gramado e monitoramento.",
+  "estrelas": 4,
+  "preco": 199.9,
+  "telefone": "(11) 99999-0000",
+  "servicos": ["Área de lazer", "Banho e tosa"],
+  "cep": "01310-100",
+  "logradouro": "Avenida Paulista",
+  "numero": "1000",
+  "bairro": "Bela Vista",
+  "cidade": "São Paulo",
+  "uf": "SP"
+}
+
+### Ocultar/publicar ou ajustar o marcador do mapa
+PATCH {{host}}/hotels/1
+content-type: application/json
+Authorization: Bearer {{token}}
+
+{ "ativo": true, "latitude": -23.5614, "longitude": -46.6559 }
+
 ###
+DELETE {{host}}/hotels/1
+Authorization: Bearer {{token}}
+
+### Foto por link (para upload, envie { "dados": "<base64>", "mimeType": "image/jpeg" })
 POST {{host}}/hotels/1/fotos
 content-type: application/json
 Authorization: Bearer {{token}}
 
 { "url": "https://images.unsplash.com/photo-1517849845537-4d257902454a" }
+
+### Definir a foto 1 como capa
+POST {{host}}/hotels/1/fotos/1/capa
+Authorization: Bearer {{token}}
+
 ###
+DELETE {{host}}/hotels/1/fotos/1
+Authorization: Bearer {{token}}
+
+### Reservas recebidas nos meus hotéis
 GET {{host}}/hotels/reservas
 Authorization: Bearer {{token}}
 
-### ADM
+### Localizar endereço no mapa
+GET {{host}}/geo/buscar?q=Avenida Paulista, 1000, São Paulo
+Authorization: Bearer {{token}}
+
+### Foto enviada por upload (pública)
+GET {{host}}/fotos/1
+
+### ---------------------------------------------------------------- ADM
+# Precisa de uma conta ADM (email em ADMIN_EMAIL ou promovida por outro ADM).
+
 GET {{host}}/admin/resumo
 Authorization: Bearer {{token}}
+
 ###
+GET {{host}}/admin/usuarios
+Authorization: Bearer {{token}}
+
+### Trocar perfil (CLIENTE, DONO_HOTEL ou ADMIN)
 PATCH {{host}}/admin/usuarios/2/papel
 content-type: application/json
 Authorization: Bearer {{token}}
 
 { "papel": "DONO_HOTEL" }
+
+###
+GET {{host}}/admin/pedidos
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------- Excluir conta (deixe por último)
+
+### Excluir a própria conta
+DELETE {{host}}/users/{{userId}}
+Authorization: Bearer {{token}}

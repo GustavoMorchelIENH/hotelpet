@@ -9,7 +9,7 @@
     "node": ">=24.9"
   },
   "scripts": {
-    "build": "prisma migrate deploy && nest build",
+    "build": "prisma migrate deploy && nest build && node dist/scripts/hash-senhas-antigas",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

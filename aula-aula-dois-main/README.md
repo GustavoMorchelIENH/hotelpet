@@ -72,6 +72,7 @@ $ cp .env.example .env
 - `DATABASE_URL` é a string com pooling (PgBouncer), usada pela aplicação em tempo de execução
 - `DATABASE_URL_UNPOOLED` é a conexão direta, usada pelo Prisma Migrate
 - `JWT_SECRET` é a chave secreta dos tokens JWT e deve ter pelo menos 32 caracteres. Gere uma chave com `openssl rand -base64 32` e configure a mesma variável no ambiente de produção.
+- `ADMIN_EMAIL` é o email (ou emails, separados por vírgula) que vira ADM. Veja o alerta em [Perfis de acesso](#perfis-de-acesso).
 
 Depois crie as tabelas:
 
@@ -102,7 +103,14 @@ $ npm run prisma:studio
 | **Dono de hotel** (`DONO_HOTEL`) | Cadastro com "Sou dono de hotel" | Tudo do tutor + **Meus hotéis** (`/painel`): cadastra e edita os próprios hotéis, fotos, descrição, mapa e vê as reservas recebidas |
 | **ADM** (`ADMIN`) | Email listado em `ADMIN_EMAIL`, ou promovido por outro ADM | Tudo + **Painel ADM** (`/admin`): resumo, troca de perfil dos usuários, todos os hotéis (editar, ocultar, excluir, trocar dono) e todos os pedidos |
 
+> ⚠️ **Cadastre a conta de ADM logo após o primeiro deploy.** O sistema não confirma o email: quem se cadastrar primeiro com o endereço listado em `ADMIN_EMAIL` vira ADM. Depois que a conta existe, ninguém mais consegue se cadastrar com esse email.
+
 O login devolve um JWT (`accessToken`, válido por 1h) que o front envia em `Authorization: Bearer`. As senhas são guardadas com bcrypt. Carrinho e pedidos usam o `JwtAuthGuard`, que só deixa o usuário acessar os próprios dados. As rotas de pets, hotéis e ADM usam o `AuthGuard`, que valida o mesmo JWT e confere o perfil no banco a cada requisição, então uma troca de perfil feita pelo ADM vale na hora.
+
+#### Limitações conhecidas
+
+- **Token no `localStorage`.** O front guarda o JWT no `localStorage`, que pode ser lido por qualquer script da página. Se houvesse uma falha de XSS, o token poderia ser roubado. Para um projeto acadêmico isso é aceitável, e o risco é reduzido porque o token expira em 1h e os textos vindos do usuário são escapados antes de ir para o HTML. Em produção de verdade, o ideal seria um cookie `HttpOnly` + `Secure` + `SameSite`.
+- **Email não é verificado.** Não há confirmação de email no cadastro (por isso o alerta sobre o `ADMIN_EMAIL` acima).
 
 ### APIs externas (todas gratuitas e sem chave)
 
@@ -128,10 +136,19 @@ As fotos enviadas pelo dono são reduzidas no navegador (até 1600px, JPEG) e gu
 A Vercel tem suporte zero-config a NestJS: ela detecta o `src/main.ts` como entrypoint e transforma a aplicação em uma Vercel Function com Fluid compute. Não é necessário `vercel.json` nem um handler em `api/`.
 
 1. Instale a integração do [Neon](https://vercel.com/marketplace/neon) no projeto da Vercel. Ela injeta `DATABASE_URL` e `DATABASE_URL_UNPOOLED` automaticamente nas variáveis de ambiente.
-2. Rode `npm run prisma:migrate` com o `.env` apontando para o banco do Neon, para criar as tabelas e versionar a migration em `prisma/migrations`.
-3. Faça o commit da pasta `prisma/migrations` e conecte o repositório em [vercel.com/new](https://vercel.com/new), ou rode `vc deploy`.
+2. Em Settings → Environment Variables, crie `JWT_SECRET` e `ADMIN_EMAIL`.
+3. Conecte o repositório em [vercel.com/new](https://vercel.com/new), ou rode `vc deploy`. Cada push na `main` gera um novo deploy.
+4. Logo após o primeiro deploy, cadastre no site a conta do `ADMIN_EMAIL`.
 
-O `prisma generate` roda no `postinstall`, então o Prisma Client é gerado antes do build na Vercel. Migrations não são aplicadas no build: use `npm run prisma:deploy` sempre que houver uma migration nova para levar ao banco de produção.
+O que acontece em cada deploy:
+
+- `postinstall`: `prisma generate` gera o Prisma Client.
+- `build`: `prisma migrate deploy && nest build && node dist/scripts/hash-senhas-antigas`
+  1. **As migrations são aplicadas automaticamente** no banco de produção. Basta fazer commit da pasta `prisma/migrations`; não é preciso rodar `prisma:deploy` à mão.
+  2. O NestJS é compilado.
+  3. O script `src/scripts/hash-senhas-antigas.ts` converte para bcrypt as senhas de contas antigas que ainda estiverem em texto puro. Ele pode rodar várias vezes e não mexe em senhas que já estão em bcrypt.
+
+Para criar uma migration nova durante o desenvolvimento, use `npm run prisma:migrate` com o `.env` apontando para um banco de desenvolvimento.
 
 ## Resources
 

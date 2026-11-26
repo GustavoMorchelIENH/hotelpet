@@ -107,20 +107,10 @@ export class UsersService {
       throw new UnauthorizedException('Email ou senha inválidos');
     }
 
-    const senhaHasheada = /^\$2[aby]\$\d{2}\$/.test(user.senha);
-    const senhaValida = senhaHasheada
-      ? await compare(loginDto.senha, user.senha)
-      : user.senha === loginDto.senha;
-
-    if (!senhaValida) {
+    // Todas as senhas estão em bcrypt (as antigas são convertidas no build pelo script
+    // src/scripts/hash-senhas-antigas.ts), então não existe mais comparação em texto puro
+    if (!(await compare(loginDto.senha, user.senha))) {
       throw new UnauthorizedException('Email ou senha inválidos');
-    }
-
-    if (!senhaHasheada) {
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: { senha: await hash(loginDto.senha, 12) },
-      });
     }
 
     if (user.papel !== 'ADMIN' && ehEmailAdmin(user.email)) {
