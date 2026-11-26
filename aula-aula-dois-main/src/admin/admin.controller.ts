@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { IsIn } from 'class-validator';
 import { AuthGuard, Papeis, UsuarioAtual } from '../auth/auth.guard';
-import type { UsuarioToken } from '../auth/token';
+import type { UsuarioToken } from '../auth/auth.guard';
 import type { Papel } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { usuarioPublico } from '../users/users.service';

@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthGuard, Papeis, UsuarioAtual } from '../auth/auth.guard';
-import type { UsuarioToken } from '../auth/token';
+import type { UsuarioToken } from '../auth/auth.guard';
 import { AddFotoDto, CreateHotelDto, UpdateHotelDto } from './dto/hotel.dto';
 import { HotelsService } from './hotels.service';
 

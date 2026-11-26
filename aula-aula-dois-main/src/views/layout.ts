@@ -17,7 +17,7 @@ export function camposEndereco(obrigatorio = false): string {
   `;
 }
 
-export function escapeHtml(valor: unknown): string {
+export function escapeHtml(valor: string | number | null | undefined): string {
   return String(valor ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -64,6 +64,11 @@ export function layout({
         .galeria-thumb { width: 84px; height: 64px; object-fit: cover; cursor: pointer; opacity: .7; }
         .galeria-thumb.ativa, .galeria-thumb:hover { opacity: 1; outline: 3px solid var(--bs-primary); }
         .pet-foto { height: 200px; object-fit: cover; }
+        .pet-calendar-scroll { overflow-x: auto; }
+        .pet-calendar { min-width: 620px; }
+        .pet-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; }
+        .pet-calendar-day { height: 96px; overflow: hidden; }
+        @media (max-width: 575px) { .pet-calendar-day { height: 72px; padding: .35rem; } }
       </style>
     </head>
     <body>
@@ -141,14 +146,21 @@ export function layout({
       <script>
         const HotelPet = {
           chaveUsuario: 'hotelpet:usuario',
+          chaveToken: 'hotelpet:token',
           acaoPendente: null,
 
-          // Sessões antigas (sem token) são descartadas para o usuário entrar de novo
+          // Sem token, ou sessão antiga sem perfil (papel), o usuário precisa entrar de novo
           usuario() {
+            if (!localStorage.getItem(this.chaveToken)) {
+              localStorage.removeItem(this.chaveUsuario);
+              return null;
+            }
+
             try {
               const usuario = JSON.parse(localStorage.getItem(this.chaveUsuario));
-              if (usuario && !usuario.token) {
+              if (usuario && !usuario.papel) {
                 localStorage.removeItem(this.chaveUsuario);
+                localStorage.removeItem(this.chaveToken);
                 return null;
               }
               return usuario;
@@ -158,11 +170,14 @@ export function layout({
           },
 
           salvarUsuario(usuario) {
-            localStorage.setItem(this.chaveUsuario, JSON.stringify(usuario));
+            const { accessToken, ...dadosUsuario } = usuario;
+            localStorage.setItem(this.chaveToken, accessToken);
+            localStorage.setItem(this.chaveUsuario, JSON.stringify(dadosUsuario));
           },
 
           sair() {
             localStorage.removeItem(this.chaveUsuario);
+            localStorage.removeItem(this.chaveToken);
             window.location.href = '/';
           },
 
@@ -170,7 +185,6 @@ export function layout({
             return Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
           },
 
-          // Datas vêm do banco como meia-noite UTC; formatar em UTC evita mostrar o dia anterior
           data(valor) {
             return new Date(valor).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
           },
@@ -200,20 +214,22 @@ export function layout({
           },
 
           async api(url, opcoes = {}) {
-            const usuario = this.usuario();
+            const token = localStorage.getItem(this.chaveToken);
             const resposta = await fetch(url, {
               ...opcoes,
               headers: {
                 'Content-Type': 'application/json',
-                ...(usuario ? { Authorization: 'Bearer ' + usuario.token } : {}),
+                ...(token ? { Authorization: 'Bearer ' + token } : {}),
                 ...(opcoes.headers || {}),
               },
             });
             const dados = await resposta.json().catch(() => null);
 
             // Token expirado ou inválido: limpa a sessão e pede login de novo
-            if (resposta.status === 401 && usuario) {
+            // Token expirado (vale 1h) ou inválido: limpa a sessão e pede login de novo
+            if (resposta.status === 401 && token) {
               localStorage.removeItem(this.chaveUsuario);
+              localStorage.removeItem(this.chaveToken);
               this.renderizarNav();
               this.abrirLogin('login', () => window.location.reload());
             }
@@ -232,7 +248,6 @@ export function layout({
             bootstrap.Modal.getOrCreateInstance(document.getElementById('authModal')).show();
           },
 
-          // Executa a ação se houver usuário logado; caso contrário, pede login e executa depois
           exigirLogin(acao) {
             const usuario = this.usuario();
             if (usuario) return acao(usuario);
@@ -248,6 +263,7 @@ export function layout({
               const links = [];
               if (usuario.papel === 'ADMIN') links.push(['/admin', 'bi-shield-lock', 'Painel ADM']);
               if (usuario.papel === 'ADMIN' || usuario.papel === 'DONO_HOTEL') links.push(['/painel', 'bi-building', 'Meus hotéis']);
+              links.push(['/perfil', 'bi-person', 'Meu perfil']);
               links.push(['/meus-pets', 'bi-heart', 'Meus pets']);
               links.push(['/pedidos', 'bi-receipt', 'Meus pedidos']);
 
@@ -313,7 +329,7 @@ export function layout({
             });
 
             async function preencher() {
-              if (status) status.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Buscando CEP...';
+              if (status) status.innerHTML = '<span class="text-muted"><i class="bi bi-hourglass-split"></i> Buscando CEP...</span>';
               try {
                 const dados = await HotelPet.buscarCep(campo.value);
                 if (!dados) {

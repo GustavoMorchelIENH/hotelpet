@@ -71,6 +71,7 @@ $ cp .env.example .env
 
 - `DATABASE_URL` é a string com pooling (PgBouncer), usada pela aplicação em tempo de execução
 - `DATABASE_URL_UNPOOLED` é a conexão direta, usada pelo Prisma Migrate
+- `JWT_SECRET` é a chave secreta dos tokens JWT e deve ter pelo menos 32 caracteres. Gere uma chave com `openssl rand -base64 32` e configure a mesma variável no ambiente de produção.
 
 Depois crie as tabelas:
 
@@ -101,7 +102,7 @@ $ npm run prisma:studio
 | **Dono de hotel** (`DONO_HOTEL`) | Cadastro com "Sou dono de hotel" | Tudo do tutor + **Meus hotéis** (`/painel`): cadastra e edita os próprios hotéis, fotos, descrição, mapa e vê as reservas recebidas |
 | **ADM** (`ADMIN`) | Email listado em `ADMIN_EMAIL`, ou promovido por outro ADM | Tudo + **Painel ADM** (`/admin`): resumo, troca de perfil dos usuários, todos os hotéis (editar, ocultar, excluir, trocar dono) e todos os pedidos |
 
-O login devolve um token assinado (HMAC) que o front envia em `Authorization: Bearer`. As rotas de pets, hotéis e ADM conferem o perfil no servidor a cada requisição, então uma troca de perfil feita pelo ADM vale na hora.
+O login devolve um JWT (`accessToken`, válido por 1h) que o front envia em `Authorization: Bearer`. As senhas são guardadas com bcrypt. Carrinho e pedidos usam o `JwtAuthGuard`, que só deixa o usuário acessar os próprios dados. As rotas de pets, hotéis e ADM usam o `AuthGuard`, que valida o mesmo JWT e confere o perfil no banco a cada requisição, então uma troca de perfil feita pelo ADM vale na hora.
 
 ### APIs externas (todas gratuitas e sem chave)
 
@@ -119,7 +120,7 @@ As fotos enviadas pelo dono são reduzidas no navegador (até 1600px, JPEG) e gu
 | Variável | Obrigatória | Descrição |
 | --- | --- | --- |
 | `DATABASE_URL` / `DATABASE_URL_UNPOOLED` | Sim | Conexões do Neon (veja acima) |
-| `AUTH_SECRET` | **Sim em produção** | Segredo usado para assinar os tokens de login. Gere com `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `JWT_SECRET` | **Sim** | Chave dos tokens JWT, com pelo menos 32 caracteres (sem ela o app não inicia). Gere com `openssl rand -base64 32` |
 | `ADMIN_EMAIL` | Não | Email(s) separados por vírgula que viram ADM ao se cadastrar ou entrar |
 
 ## Deploy na Vercel

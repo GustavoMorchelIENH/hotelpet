@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { UsuarioToken } from '../auth/token';
+import type { UsuarioToken } from '../auth/auth.guard';
 import { normalizarCep } from '../common/endereco.dto';
 import { GeoService, PartesEndereco } from '../geo/geo.service';
 import { PrismaService } from '../prisma/prisma.service';

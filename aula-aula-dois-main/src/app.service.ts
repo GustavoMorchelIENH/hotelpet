@@ -7,6 +7,7 @@ import {
   paginaCheckout,
   paginaPedido,
   paginaPedidos,
+  paginaPerfil,
 } from './views/pages';
 
 const fotoPadrao =
@@ -109,8 +110,6 @@ const scriptReserva = `
           return data.toISOString().slice(0, 10);
         }
 
-        // Os calendários começam com entrada hoje e saída amanhã; ao mudar a entrada,
-        // a saída acompanha para continuar pelo menos um dia depois
         const hoje = new Date();
         const hojeIso = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
         document.querySelectorAll('[data-entrada]').forEach((entrada) => {
@@ -168,7 +167,7 @@ export class AppService {
     });
 
     const pontosMapa = hotels
-      .filter((h) => h.latitude !== null && h.longitude !== null)
+      .filter((h) => h.latitude != null && h.longitude != null)
       .map((h) => ({
         id: h.id,
         nome: h.nome,
@@ -386,5 +385,9 @@ export class AppService {
 
   getPedidos(): string {
     return paginaPedidos();
+  }
+
+  getPerfil(): string {
+    return paginaPerfil();
   }
 }

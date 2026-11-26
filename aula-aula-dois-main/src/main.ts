@@ -19,4 +19,8 @@ async function bootstrap() {
 
   await app.listen(process.env.PORT ?? 3333);
 }
-bootstrap();
+
+void bootstrap().catch((erro: unknown) => {
+  console.error('Falha ao iniciar o servidor:', erro);
+  process.exitCode = 1;
+});

@@ -9,12 +9,12 @@ import {
   ParseIntPipe,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard, UsuarioAtual } from '../auth/auth.guard';
-import type { UsuarioToken } from '../auth/token';
-import { usuarioPublico, UsersService } from './users.service';
+import { AuthGuard, UsuarioAtual, type UsuarioToken } from '../auth/auth.guard';
+import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { LoginDto } from './dto/login.dto';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @Controller('users')
 export class UsersController {
@@ -32,32 +32,27 @@ export class UsersController {
 
   @Get('me')
   @UseGuards(AuthGuard)
-  async me(@UsuarioAtual() usuario: UsuarioToken) {
-    return usuarioPublico(await this.usersService.findOne(usuario.id));
+  me(@UsuarioAtual() usuario: UsuarioToken) {
+    return this.usersService.findOne(usuario.id);
   }
 
   @Patch('me')
   @UseGuards(AuthGuard)
-  async atualizarMe(
+  atualizarMe(
     @UsuarioAtual() usuario: UsuarioToken,
     @Body() updateUserDto: UpdateUserDto,
   ) {
-    return usuarioPublico(
-      await this.usersService.update(usuario.id, updateUserDto),
-    );
-  }
-
-  @Get()
-  findAll() {
-    return this.usersService.findAll();
+    return this.usersService.update(usuario.id, updateUserDto);
   }
 
   @Get(':id')
+  @UseGuards(JwtAuthGuard)
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.usersService.findOne(id);
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard)
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateUserDto: UpdateUserDto,
@@ -66,6 +61,7 @@ export class UsersController {
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard)
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.usersService.remove(id);
   }

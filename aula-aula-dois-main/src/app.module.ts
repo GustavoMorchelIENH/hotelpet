@@ -10,10 +10,12 @@ import { PetsModule } from './pets/pets.module';
 import { HotelsModule } from './hotels/hotels.module';
 import { AdminModule } from './admin/admin.module';
 import { GeoModule } from './geo/geo.module';
+import { AuthModule } from './auth/auth.module';
 
 @Module({
   imports: [
     PrismaModule,
+    AuthModule,
     UsersModule,
     CartModule,
     OrdersModule,

@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, UsuarioAtual } from '../auth/auth.guard';
-import type { UsuarioToken } from '../auth/token';
+import type { UsuarioToken } from '../auth/auth.guard';
 import { CreatePetDto, UpdatePetDto } from './dto/create-pet.dto';
 import { PetsService } from './pets.service';
 
